@@ -4,7 +4,8 @@ import Link from "next/link";
 import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from "@blocknote/core";
 import { createReactBlockSpec, createReactInlineContentSpec, useEditorChange } from "@blocknote/react";
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, RotateCw } from "lucide-react";
+import { sandboxFor, toPowerBiEmbed } from "@/lib/embed";
 
 const DatabaseView = dynamic(() => import("@/components/database/DatabaseView").then((m) => m.DatabaseView), { ssr: false });
 const LinkSourceForm = dynamic(() => import("@/components/database/LinkSource").then((m) => m.LinkSourceForm), { ssr: false });
@@ -201,6 +202,9 @@ function EmbedFrame({ url, block, editor }: { url: URL; block: any; editor: any 
   const box = useRef<HTMLDivElement>(null);
   const { held, shield } = useHoldPageScroll();
   const [drag, setDrag] = useState<{ width: number; height: number } | null>(null);
+  const [reload, setReload] = useState(0);
+  // Link comum do Power BI vira link de incorporação; os demais sites ficam como estão.
+  const src = toPowerBiEmbed(url);
   const width: number = drag?.width ?? block.props.width;
   const height: number = drag?.height ?? block.props.height;
 
@@ -234,8 +238,14 @@ function EmbedFrame({ url, block, editor }: { url: URL; block: any; editor: any 
   return (
     <div ref={box} data-testid="embed-box" style={{ width: `${width}%`, height }} className="group/embed relative max-w-full">
       {/* Sobre o iframe o navegador perde o ponteiro: durante o arrasto ele não recebe eventos. */}
-      <iframe title={url.hostname} src={url.href} sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+      <iframe key={reload} title={url.hostname} src={src.href} sandbox={sandboxFor(src)} allow="fullscreen; clipboard-write" allowFullScreen
         className={`h-full w-full rounded-md border border-[var(--n-border)] ${drag ? "pointer-events-none" : ""}`} />
+      <div className="absolute right-2 top-2 z-10 flex gap-1 opacity-0 transition-opacity group-hover/embed:opacity-100 focus-within:opacity-100">
+        <button type="button" title="Recarregar" aria-label="Recarregar" onClick={() => setReload((n) => n + 1)}
+          className="grid h-7 w-7 place-items-center rounded border border-[var(--n-border)] bg-[var(--n-bg)] text-[var(--n-text-muted)] shadow-sm hover:text-[var(--n-text)]"><RotateCw size={13} /></button>
+        <a href={url.href} target="_blank" rel="noreferrer" title="Abrir em nova aba" aria-label="Abrir em nova aba"
+          className="grid h-7 w-7 place-items-center rounded border border-[var(--n-border)] bg-[var(--n-bg)] text-[var(--n-text-muted)] shadow-sm hover:text-[var(--n-text)]"><ExternalLink size={13} /></a>
+      </div>
       {/* Só com mouse: no celular a camada engoliria o primeiro toque. */}
       {SCROLLS_INSIDE.test(url.hostname) && !held && !drag && (
         <div {...shield} data-testid="embed-shield" className="absolute inset-0 z-[5] hidden [@media(hover:hover)]:block" />
