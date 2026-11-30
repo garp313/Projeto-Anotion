@@ -14,6 +14,7 @@ import { setRowProp } from "@/lib/rowProps";
 import { toast } from "@/lib/toast";
 import { applyPlan, automationsOf, planChange, planCreate, type Automation, type Plan } from "@/lib/automations";
 import { todayInBrazil } from "@/lib/scheduledEmail";
+import { slaDue, slaOf, withSla, type Sla } from "@/lib/sla";
 
 const BASE_COLS = "id,workspace_id,parent_id,title,icon,cover,position,is_database,row_properties,created_at,updated_at";
 const FULL_COLS = `${BASE_COLS},created_by,last_edited_by,seq`;
@@ -186,7 +187,9 @@ export function useDatabase(databaseId: string) {
       const { data, error } = await supabase
         .from("pages")
         .insert({
-          workspace_id, parent_id: databaseId, title: init.title ?? "", position: Date.now(), row_properties: init.row_properties ?? {},
+          workspace_id, parent_id: databaseId, title: init.title ?? "", position: Date.now(),
+          // Prazo pela prioridade (SLA), se a linha nasce com prioridade e sem prazo.
+          row_properties: withSla(slaOf(page.data), init.row_properties ?? {}, todayInBrazil()),
           ...(init.icon ? { icon: init.icon } : {}), ...(init.content_json ? { content_json: init.content_json } : {}),
         })
         .select(BASE_COLS)
@@ -252,6 +255,10 @@ export function useDatabase(databaseId: string) {
       if (changedRow) {
         const before = c?.prev?.find((r) => r.id === rowId)?.row_properties?.[colId];
         void runAutomations(rowId, planChange(automationsOf(page.data), schema, changedRow, colId, before, value, todayInBrazil()));
+        // Ganhou prioridade e não tem prazo: o SLA define, contando a partir de hoje.
+        const sla = slaOf(page.data);
+        const due = sla && colId === sla.col ? slaDue(sla, { ...changedRow.row_properties, [colId]: value }, todayInBrazil()) : null;
+        if (sla && due) setValue.mutate({ rowId, colId: sla.due, value: due });
       }
       const col = schema.find((x) => x.id === colId);
       const synced = page.data?.row_properties?.__calendarSync;
@@ -470,6 +477,8 @@ export function useDatabase(databaseId: string) {
     error: rowsQuery.error ?? page.error,
     saveSchema, saveColumn, addColumn, removeColumn, linkRelation, linkRollup, unlinkMirror, addSelfRelation, createRelated, setViews, saveView, patchProp,
     automations: automationsOf(page.data),
+    sla: slaOf(page.data),
+    setSla: (next: Sla | null) => patchProp("__sla", next),
     setAutomations: (next: Automation[]) => patchProp("__automations", next),
     templates, setTemplates, saveTemplate, setCalendarSync, defaultTemplateId, setDefaultTemplate,
     addRow: (init?: NewRow) => addRow.mutateAsync(init ?? {}),

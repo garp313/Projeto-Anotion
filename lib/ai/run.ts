@@ -5,6 +5,7 @@ import { fold } from "@/lib/import/parsers";
 import { timeInBrazil, todayInBrazil } from "@/lib/scheduledEmail";
 import type { ToolCall } from "./types";
 import { applyPlan, automationsOf, dueColumn, isDone, planChange, planCreate } from "@/lib/automations";
+import { slaDue, slaOf, withSla } from "@/lib/sla";
 import { blocksToText, columnFrom, showValue, textToBlocks, toStored, typeName, type Person } from "./values";
 
 type Sb = SupabaseClient;
@@ -231,7 +232,7 @@ async function adicionarLinhas(sb: Sb, args: any, dated: string[]) {
     const c = convert(schema, r?.valores, people, warn, `linha "${r?.titulo ?? i + 1}"`);
     return {
       workspace_id: db.workspace_id, parent_id: db.id, title: String(r?.titulo ?? "").trim() || c.title || "",
-      position: now + i, row_properties: c.props, content_json: r?.conteudo ? textToBlocks(r.conteudo) : [],
+      position: now + i, row_properties: withSla(slaOf(db), c.props, todayInBrazil()), content_json: r?.conteudo ? textToBlocks(r.conteudo) : [],
       dated: c.dated,
     };
   });
@@ -256,6 +257,7 @@ async function editarLinhas(sb: Sb, args: any, dated: string[]) {
   const { data: dbs } = dbIds.length ? await sb.from("pages").select(PAGE).in("id", dbIds) : { data: [] };
   const schemas = new Map(((dbs ?? []) as unknown as Page[]).filter((d) => d.is_database).map((d) => [d.id, structuredClone(schemaOf(d))]));
   const rulesOf = new Map(((dbs ?? []) as unknown as Page[]).map((d) => [d.id, automationsOf(d)]));
+  const slaById = new Map(((dbs ?? []) as unknown as Page[]).map((d) => [d.id, slaOf(d)]));
   const before = new Map([...schemas].map(([id, s]) => [id, JSON.stringify(s)]));
   const people = await members(sb);
   const warn: string[] = [];
@@ -290,6 +292,10 @@ async function editarLinhas(sb: Sb, args: any, dated: string[]) {
         if (plan.fired.length) await applyPlan(sb, j.id, plan);
       }
     }
+    // Ganhou prioridade sem prazo: o SLA do banco define o prazo.
+    const sla = slaById.get(row.parent_id) ?? null;
+    const due = sla && sla.col in j.props ? slaDue(sla, { ...row.row_properties, ...j.props }, todayInBrazil()) : null;
+    if (sla && due) await sb.rpc("set_row_prop", { p_page: j.id, p_key: sla.due, p_value: due });
     changed++;
   }
   return { alteradas: changed, ...(warn.length ? { avisos: warn } : {}) };

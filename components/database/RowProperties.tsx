@@ -1,7 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarPlus, Check, Clock, Plus } from "lucide-react";
+import { CalendarPlus, Check, Clock, Pause, Play, Plus } from "lucide-react";
+import { useStatusHistory } from "@/lib/hooks/useStatusHistory";
+import { NO_STATUS, elapsed, formatDuration, startTimer, statusDurations, stopTimer, timerOf } from "@/lib/sla";
 import { useDatabase } from "./useDatabase";
 import { LinkedDetails, PropertyValue } from "./cells";
 import { AddPropertyMenu } from "./PropertyMenu";
@@ -112,6 +114,51 @@ function toEventTimes(v: { start: string; end?: string | null; time?: boolean })
 }
 
 /** Propriedades no topo da página de uma linha, como no Notion. */
+const clock = (ms: number) => {
+  const s = Math.floor(ms / 1000);
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
+};
+
+/** Tempo da demanda: quanto ficou em cada status (do histórico) e o cronômetro de trabalho. */
+function RowTime({ db, row }: { db: Db; row: DatabaseRow }) {
+  const status = db.schema.find((c) => c.type === "status");
+  const history = useStatusHistory(row.mirror ? [] : [row.id], status?.name);
+  const timer = timerOf(row.row_properties?.__timer);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    // Rodando: o relógio anda a cada segundo. Parado: atualiza de minuto em minuto o tempo no status.
+    const t = setInterval(() => setNow(Date.now()), timer.since ? 1000 : 60_000);
+    return () => clearInterval(t);
+  }, [timer.since]);
+  if (row.mirror) return null;
+  const current = status?.options?.find((o) => o.id === row.row_properties?.[status.id])?.value ?? "";
+  const durations = status && row.created_at ? statusDurations(row.created_at, current, history.data?.get(row.id) ?? [], now) : null;
+  const set = (next: ReturnType<typeof timerOf>) => db.setValue(row.id, "__timer", next);
+  return (
+    <div aria-label="Tempo" className="mt-2 space-y-1 px-1 text-xs text-[var(--n-text-muted)]">
+      {durations && Object.keys(durations).length > 0 && (
+        <p className="flex flex-wrap gap-x-3 gap-y-0.5">
+          <span className="font-medium text-[var(--n-text)]">Tempo em cada status:</span>
+          {Object.entries(durations).map(([label, ms]) => (
+            <span key={label}>{label}: {formatDuration(ms)}{label === (current || NO_STATUS) ? " (atual)" : ""}</span>
+          ))}
+        </p>
+      )}
+      <p className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-[var(--n-text)]">Tempo trabalhado:</span>
+        <span className="tabular-nums text-[var(--n-text)]" aria-label="Tempo trabalhado">{clock(elapsed(timer, now))}</span>
+        <button type="button" onClick={() => set(timer.since ? stopTimer(timer, Date.now()) : startTimer(timer, Date.now()))}
+          className="flex items-center gap-1 rounded border border-[var(--n-border)] px-1.5 py-0.5 hover:bg-[var(--n-hover)]">
+          {timer.since ? <><Pause size={11} /> Pausar</> : <><Play size={11} /> Iniciar</>}
+        </button>
+        {!timer.since && timer.total > 0 && (
+          <button type="button" onClick={() => set({ total: 0, since: null })} className="rounded px-1.5 py-0.5 hover:bg-[var(--n-hover)]">Zerar</button>
+        )}
+      </p>
+    </div>
+  );
+}
+
 export function RowProperties({ databaseId, rowId }: { databaseId: string; rowId: string }) {
   const db = useDatabase(databaseId);
   const [adding, setAdding] = useState(false);
@@ -137,6 +184,7 @@ export function RowProperties({ databaseId, rowId }: { databaseId: string; rowId
           {c.type === "date" && <FocusBlock row={row} db={db} />}
         </div>
       ))}
+      <RowTime db={db} row={row} />
       {waiting && <p role="status" className="px-1 py-1 text-xs text-orange-500">Bloqueada: informe em “{waiting.name}” qual item está impedindo.</p>}
       <Pop open={adding} onOpenChange={setAdding} width={230}
         triggerClass="mt-1 flex items-center gap-1.5 rounded px-1 py-1 text-sm text-[var(--n-text-faint)] hover:bg-[var(--n-hover)]"

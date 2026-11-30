@@ -1,8 +1,9 @@
 // Números do dashboard a partir das linhas do banco. Puro: a tela só desenha.
 import type { ColumnSchema } from "@/components/database/types";
 import { dueColumn, dueOf, isDone } from "@/lib/automations";
+import { completedAt, doneLabelsOf, statusDurations, type Change } from "@/lib/sla";
 
-export type ChartKind = "group" | "overdue_weeks" | "created_weeks";
+export type ChartKind = "group" | "overdue_weeks" | "created_weeks" | "status_time";
 export type ChartConfig = { id: string; kind: ChartKind; col?: string };
 
 type Row = { id: string; row_properties: Record<string, any>; created_at?: string | null };
@@ -75,7 +76,7 @@ const short = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
  * Contagem por semana (segunda a domingo) nas últimas `weeks` semanas.
  * Atrasadas: pela semana em que venceram; as mais antigas entram em "Antes".
  */
-export function weekly(rows: Row[], schema: ColumnSchema[], kind: Exclude<ChartKind, "group">, today: string, weeks = 8): Week[] {
+export function weekly(rows: Row[], schema: ColumnSchema[], kind: "overdue_weeks" | "created_weeks", today: string, weeks = 8): Week[] {
   const first = iso(parse(monday(today)) - (weeks - 1) * 7 * DAY);
   const starts = Array.from({ length: weeks }, (_, i) => iso(parse(first) + i * 7 * DAY));
   const counts = new Map(starts.map((s) => [s, 0]));
@@ -102,11 +103,54 @@ export function defaultCharts(schema: ColumnSchema[]): ChartConfig[] {
     ...(status ? [{ id: "c_status", kind: "group" as const, col: status.id }] : []),
     ...(person ? [{ id: "c_person", kind: "group" as const, col: person.id }] : []),
     ...(dueColumn(schema) ? [{ id: "c_overdue", kind: "overdue_weeks" as const }] : []),
+    ...(schema.some((c) => c.type === "status") ? [{ id: "c_time", kind: "status_time" as const }] : []),
   ];
 }
 
 export function chartTitle(c: ChartConfig, schema: ColumnSchema[]) {
   if (c.kind === "overdue_weeks") return "Atrasadas por semana do prazo";
   if (c.kind === "created_weeks") return "Criadas por semana";
+  if (c.kind === "status_time") return "Tempo médio em cada status";
   return `Por ${(schema.find((x) => x.id === c.col)?.name ?? "coluna").toLowerCase()}`;
+}
+
+// ---------------------------------------------------------------- SLA e tempo por status
+
+const brDay = (isoTime: string) => new Date(Date.parse(isoTime) - 3 * 3_600_000).toISOString().slice(0, 10);
+
+/** Das concluídas que têm prazo e registro de conclusão, quantas terminaram até o dia do prazo. */
+export function onTime(rows: (Row & { created_at?: string | null })[], schema: ColumnSchema[], history: Map<string, Change[]>) {
+  const status = schema.find((c) => c.type === "status");
+  const due = dueColumn(schema);
+  if (!status || !due) return null;
+  const done = doneLabelsOf(status);
+  let ok = 0, total = 0;
+  for (const r of rows) {
+    if (!isDone(schema, r.row_properties)) continue;
+    const day = dueOf(r.row_properties?.[due.id]);
+    const at = completedAt(history.get(r.id) ?? [], done);
+    if (!day || !at) continue;
+    total++;
+    if (brDay(at) <= day) ok++;
+  }
+  return { ok, total, pct: total ? Math.round((ok / total) * 100) : 0 };
+}
+
+/** Tempo médio que as linhas passaram em cada status (só conta quem passou pelo status), na ordem das opções. */
+export function avgStatusTime(rows: (Row & { created_at?: string | null })[], schema: ColumnSchema[], history: Map<string, Change[]>, now: number) {
+  const status = schema.find((c) => c.type === "status");
+  if (!status) return [];
+  const sum = new Map<string, { ms: number; n: number }>();
+  for (const r of rows) {
+    if (!r.created_at) continue;
+    const current = status.options?.find((o) => o.id === r.row_properties?.[status.id])?.value ?? "";
+    for (const [label, ms] of Object.entries(statusDurations(r.created_at, current, history.get(r.id) ?? [], now))) {
+      const s = sum.get(label) ?? { ms: 0, n: 0 };
+      sum.set(label, { ms: s.ms + ms, n: s.n + 1 });
+    }
+  }
+  const order = [...(status.options ?? []).map((o) => o.value), "Sem status"];
+  return [...sum.entries()]
+    .sort((a, b) => (order.indexOf(a[0]) + 1 || 99) - (order.indexOf(b[0]) + 1 || 99))
+    .map(([label, s]) => ({ label, ms: s.ms / s.n }));
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ColumnSchema } from "@/components/database/types";
-import { defaultCharts, groupBars, kpis, monday, weekly } from "@/lib/charts";
+import { avgStatusTime, defaultCharts, groupBars, kpis, monday, onTime, weekly } from "@/lib/charts";
 
 const schema: ColumnSchema[] = [
   { id: "title", name: "Tarefa", type: "title" },
@@ -80,8 +80,37 @@ describe("weekly", () => {
 });
 
 describe("defaultCharts", () => {
-  it("monta os três gráficos quando há as colunas", () => {
-    expect(defaultCharts(schema).map((c) => c.kind + (c.col ?? ""))).toEqual(["groupst", "groupwho", "overdue_weeks"]);
+  it("monta os gráficos conforme as colunas", () => {
+    expect(defaultCharts(schema).map((c) => c.kind + (c.col ?? ""))).toEqual(["groupst", "groupwho", "overdue_weeks", "status_time"]);
     expect(defaultCharts([{ id: "title", name: "Nome", type: "title" }])).toEqual([]);
+  });
+});
+
+describe("SLA no dashboard", () => {
+  const H = 3_600_000;
+  const t0 = "2026-11-20T12:00:00.000Z";
+  const at = (h: number) => new Date(Date.parse(t0) + h * H).toISOString();
+  const r = (id: string, p: Record<string, any>) => ({ id, row_properties: p, created_at: t0 });
+  const history = new Map([
+    ["a", [{ from: "A fazer", to: "Concluído", at: at(24) }]],            // 21/11, prazo 22/11: no prazo
+    ["b", [{ from: "A fazer", to: "Concluído", at: at(24 * 5) }]],        // 25/11, prazo 22/11: fora
+    ["c", [{ from: "A fazer", to: "Em andamento", at: at(10) }]],
+  ]);
+  const rows = [
+    r("a", { st: "done", due: { start: "2026-11-22" } }),
+    r("b", { st: "done", due: { start: "2026-11-22" } }),
+    r("c", { st: "doing", due: { start: "2026-11-22" } }),
+    r("d", { st: "done" }),                                                // sem prazo: fora da conta
+  ];
+
+  it("% concluídas no prazo", () => {
+    expect(onTime(rows, schema, history)).toEqual({ ok: 1, total: 2, pct: 50 });
+    expect(onTime(rows, schema.filter((c) => c.type !== "date"), history)).toBeNull();
+  });
+
+  it("tempo médio por status, na ordem das opções", () => {
+    const avg = avgStatusTime(rows.slice(0, 3), schema, history, Date.parse(at(24 * 10)));
+    expect(avg.map((a) => a.label)).toEqual(["A fazer", "Em andamento", "Concluído"]);
+    expect(avg[0].ms).toBe(((24 + 120 + 10) / 3) * H);
   });
 });

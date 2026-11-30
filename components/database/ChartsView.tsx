@@ -4,11 +4,14 @@ import { AlertTriangle, BarChart3, Table as TableIcon, X } from "lucide-react";
 import { newId } from "./types";
 import { Choice } from "./ui";
 import type { ViewProps } from "./views";
-import { GROUPABLE, chartTitle, defaultCharts, groupBars, kpis, weekly, type Bar, type ChartConfig, type Week } from "@/lib/charts";
+import { GROUPABLE, avgStatusTime, chartTitle, defaultCharts, groupBars, kpis, onTime, weekly, type Bar, type ChartConfig, type Week } from "@/lib/charts";
+import { formatDuration, type Change } from "@/lib/sla";
+import { useStatusHistory } from "@/lib/hooks/useStatusHistory";
 import { dueColumn } from "@/lib/automations";
 import { todayInBrazil } from "@/lib/scheduledEmail";
 
 const NONE = "__none__";
+const EMPTY_HISTORY = new Map<string, Change[]>();
 type Tip = { x: number; y: number; text: string } | null;
 
 function Tile({ label, value, sub, tone }: { label: string; value: string | number; sub?: string; tone?: "critical" }) {
@@ -82,6 +85,25 @@ function Columns({ weeks, onTip }: { weeks: Week[]; onTip: (t: Tip) => void }) {
   );
 }
 
+/** Tempo médio por status: uma série, com a duração escrita na ponta. */
+function DurationBars({ items, onTip }: { items: { label: string; ms: number }[]; onTip: (t: Tip) => void }) {
+  const max = Math.max(1, ...items.map((i) => i.ms));
+  return (
+    <ul className="space-y-1.5">
+      {items.map((i) => (
+        <li key={i.label} className="flex items-center gap-2 text-xs"
+          onMouseMove={(e) => onTip({ x: e.clientX, y: e.clientY, text: `${i.label}: ${formatDuration(i.ms)} em média` })} onMouseLeave={() => onTip(null)}>
+          <span className="w-28 shrink-0 truncate text-[var(--n-text-muted)]" title={i.label}>{i.label}</span>
+          <span className="flex h-3.5 min-w-0 flex-1 items-center">
+            <span className="h-full rounded-r-[4px]" style={{ width: `${Math.max(1, (i.ms / max) * 100)}%`, background: "var(--viz-1)" }} />
+            <span className="ml-1.5 shrink-0 tabular-nums text-[var(--n-text)]">{formatDuration(i.ms)}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function DataTable({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
   return (
     <table className="w-full text-xs">
@@ -91,16 +113,20 @@ function DataTable({ head, rows }: { head: string[]; rows: (string | number)[][]
   );
 }
 
-function ChartCard({ config, title, db, rows, today, onRemove, onTip }: {
-  config: ChartConfig; title: string; db: ViewProps["db"]; rows: ViewProps["rows"]; today: string; onRemove: () => void; onTip: (t: Tip) => void;
+function ChartCard({ config, title, db, rows, today, history, now, onRemove, onTip }: {
+  config: ChartConfig; title: string; db: ViewProps["db"]; rows: ViewProps["rows"]; today: string;
+  history: Map<string, Change[]>; now: number; onRemove: () => void; onTip: (t: Tip) => void;
 }) {
   const [asTable, setAsTable] = useState(false);
   const col = db.schema.find((c) => c.id === config.col);
   const split = config.kind === "group" && col?.type !== "status";
   const bars = useMemo(() => (config.kind === "group" && config.col ? groupBars(rows, db.schema, config.col) : []), [config, rows, db.schema]);
-  const weeks = useMemo(() => (config.kind !== "group" ? weekly(rows, db.schema, config.kind, today) : []), [config, rows, db.schema, today]);
-  const missing = config.kind === "group" ? !col : config.kind === "overdue_weeks" && !dueColumn(db.schema);
-  const empty = config.kind === "group" ? !bars.length : weeks.every((w) => !w.value);
+  const weeks = useMemo(() => (config.kind === "overdue_weeks" || config.kind === "created_weeks" ? weekly(rows, db.schema, config.kind, today) : []), [config, rows, db.schema, today]);
+  const times = useMemo(() => (config.kind === "status_time" ? avgStatusTime(rows, db.schema, history, now) : []), [config, rows, db.schema, history, now]);
+  const missing = config.kind === "group" ? !col
+    : config.kind === "overdue_weeks" ? !dueColumn(db.schema)
+    : config.kind === "status_time" && !db.schema.some((c) => c.type === "status");
+  const empty = config.kind === "group" ? !bars.length : config.kind === "status_time" ? !times.length : weeks.every((w) => !w.value);
 
   return (
     <section aria-label={title} className="min-w-0 rounded-lg border border-[var(--n-border)] p-3">
@@ -111,8 +137,11 @@ function ChartCard({ config, title, db, rows, today, onRemove, onTip }: {
           className="rounded p-1 text-[var(--n-text-faint)] hover:bg-[var(--n-hover)]">{asTable ? <BarChart3 size={13} /> : <TableIcon size={13} />}</button>
         <button type="button" onClick={onRemove} aria-label={`Remover ${title}`} title="Remover gráfico" className="rounded p-1 text-[var(--n-text-faint)] hover:bg-[var(--n-hover)]"><X size={13} /></button>
       </header>
-      {missing ? <p className="text-xs text-[var(--n-text-faint)]">{config.kind === "group" ? "A coluna deste gráfico foi excluída." : "Este banco não tem coluna de prazo."}</p>
+      {missing ? <p className="text-xs text-[var(--n-text-faint)]">{config.kind === "group" ? "A coluna deste gráfico foi excluída." : config.kind === "status_time" ? "Este banco não tem coluna de status." : "Este banco não tem coluna de prazo."}</p>
         : empty ? <p className="text-xs text-[var(--n-text-faint)]">Nada para mostrar nesta visão.</p>
+        : config.kind === "status_time" ? (asTable
+          ? <DataTable head={["Status", "Tempo médio"]} rows={times.map((t) => [t.label, formatDuration(t.ms)])} />
+          : <DurationBars items={times} onTip={onTip} />)
         : asTable ? (config.kind === "group"
           ? <DataTable head={split ? [col!.name, "Em aberto", "Concluídas", "Total"] : [col!.name, "Total"]}
               rows={bars.map((b) => (split ? [b.label, b.open, b.done, b.open + b.done] : [b.label, b.open + b.done]))} />
@@ -128,6 +157,11 @@ export function ChartsView({ db, view, rows }: ViewProps) {
   const today = todayInBrazil();
   const charts: ChartConfig[] = view.charts ?? defaultCharts(db.schema);
   const k = kpis(rows, db.schema, today);
+  const statusCol = db.schema.find((c) => c.type === "status");
+  const history = useStatusHistory(rows.filter((r) => !r.mirror).map((r) => r.id), statusCol?.name);
+  const hist = history.data ?? EMPTY_HISTORY;
+  const [now] = useState(() => Date.now());
+  const sla = useMemo(() => onTime(rows, db.schema, hist), [rows, db.schema, hist]);
   const hasDue = Boolean(dueColumn(db.schema));
   const save = (next: ChartConfig[]) => void db.saveView({ ...view, charts: next });
   const addOptions = [
@@ -135,19 +169,21 @@ export function ChartsView({ db, view, rows }: ViewProps) {
     ...db.schema.filter((c) => GROUPABLE.includes(c.type)).map((c) => ({ value: `group:${c.id}`, label: `Por ${c.name.toLowerCase()}` })),
     ...(hasDue ? [{ value: "overdue_weeks", label: "Atrasadas por semana do prazo" }] : []),
     { value: "created_weeks", label: "Criadas por semana" },
+    ...(statusCol ? [{ value: "status_time", label: "Tempo médio em cada status" }] : []),
   ];
 
   return (
     <div className="space-y-3 py-2" aria-label="Gráficos">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-2 ${sla ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-4"}`}>
         <Tile label="Total" value={k.total} />
         <Tile label="Em aberto" value={k.open} />
         <Tile label="Concluídas" value={k.done} sub={`${k.pct}% do total`} />
         <Tile label="Atrasadas" value={hasDue ? k.overdue : "—"} sub={hasDue ? "prazo vencido e não concluídas" : "sem coluna de prazo"} tone={hasDue && k.overdue ? "critical" : undefined} />
+        {sla && <Tile label="No prazo" value={sla.total ? `${sla.pct}%` : "—"} sub={sla.total ? `${sla.ok} de ${sla.total} concluídas com prazo` : "nenhuma concluída com prazo ainda"} />}
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
         {charts.map((c) => (
-          <ChartCard key={c.id} config={c} title={chartTitle(c, db.schema)} db={db} rows={rows} today={today} onTip={setTip}
+          <ChartCard key={c.id} config={c} title={chartTitle(c, db.schema)} db={db} rows={rows} today={today} history={hist} now={now} onTip={setTip}
             onRemove={() => save(charts.filter((x) => x.id !== c.id))} />
         ))}
       </div>

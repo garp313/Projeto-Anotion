@@ -72,7 +72,7 @@ export type DatabaseViewConfig = {
   cardSize?: "small" | "medium" | "large";
   hideEmpty?: boolean;
   /** Visão Gráficos: quais gráficos mostrar. Sem valor, o app monta por status, por responsável e atrasadas. */
-  charts?: { id: string; kind: "group" | "overdue_weeks" | "created_weeks"; col?: string }[];
+  charts?: { id: string; kind: "group" | "overdue_weeks" | "created_weeks" | "status_time"; col?: string }[];
 };
 
 export type DatabaseRow = {
