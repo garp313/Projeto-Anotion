@@ -61,6 +61,11 @@ body {
 .notion-editor .bn-side-menu { opacity: 0; transition: opacity .12s; }
 .notion-editor .bn-block-outer:hover > .bn-block > .bn-block-content, .notion-editor:hover .bn-side-menu { opacity: 1; }
 .notion-editor .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before { color: var(--n-text-faint); }
+/* Linha vazia sem o cursor: ao passar o mouse, mostra que dá para clicar e escrever ali. */
+.notion-editor .bn-block-outer:hover > .bn-block > .bn-block-content[data-content-type="paragraph"]:not([data-is-empty-and-focused]) .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Clique e digite “/” para comandos"; color: var(--n-text-faint); opacity: .7; position: absolute; pointer-events: none; font-style: italic; }
+/* Respiro entre um bloco de tabela e o texto: a linha vazia entre duas tabelas fica fácil de achar. */
+.notion-editor .bn-block-content[data-content-type="paragraph"]:has(.ProseMirror-trailingBreak:only-child) { min-height: 1.9em; }
 
 /* Clicar no banco seleciona o bloco, e o contorno azul não ajuda em nada aqui. */
 .notion-editor .ProseMirror-selectednode > [data-content-type="database"], .notion-editor .ProseMirror-selectednode:has([data-content-type="database"]) { outline: none; }

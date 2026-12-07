@@ -33,7 +33,7 @@ function uniqueTitles<T extends { title: string }>(items: T[]) {
 const DICTIONARY = {
   ...pt,
   slash_menu: { ...slashMenu, heading: { ...slashMenu.heading, title: "Título 1" } },
-  placeholders: { ...pt.placeholders, default: "Digite algo ou “/” para ver os comandos", emptyDocument: "Digite algo ou “/” para ver os comandos" },
+  placeholders: { ...pt.placeholders, default: "Escreva aqui, ou digite “/” para inserir tabela, férias, imagem e mais", emptyDocument: "Escreva aqui, ou digite “/” para inserir tabela, férias, imagem e mais" },
 };
 
 type Props = { pageId: string; initialContent: any[] | null; onStatus?: (s: SaveStatus) => void };

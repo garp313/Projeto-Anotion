@@ -229,6 +229,11 @@ export function TimelineView({ db, view, rows, open, defaults }: ViewProps) {
             </div>
           )}
 
+          {group && !groups.length && (
+            <p className="sticky left-0 px-2 py-3 text-xs text-[var(--n-text-faint)]">
+              Nada lançado ainda. Use “+ Nova página” abaixo; depois, desenhe na faixa de cada {group.name.toLowerCase()} para lançar os próximos períodos.
+            </p>
+          )}
           {group ? groups.map((g) => {
             const gi = g.rows.map(itemOf).filter((x): x is Item => Boolean(x));
             const ls = lanes(gi.filter(inWindow));

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from "@blocknote/core";
 import { createReactBlockSpec, createReactInlineContentSpec, useEditorChange } from "@blocknote/react";
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, RotateCw } from "lucide-react";
+import { ExternalLink, Plus, RotateCw } from "lucide-react";
 import { sandboxFor, toPowerBiEmbed } from "@/lib/embed";
 
 const DatabaseView = dynamic(() => import("@/components/database/DatabaseView").then((m) => m.DatabaseView), { ssr: false });
@@ -49,6 +49,27 @@ export const Divider = createReactBlockSpec(
  * Banco de dados inline: as linhas vivem numa página-filha, o bloco só a exibe.
  * Vinculado (linked), mostra um banco de outro lugar, com os mesmos dados de lá.
  */
+/**
+ * Linha nova logo abaixo do bloco, já com o cursor nela. Entre duas tabelas quase não sobra onde clicar
+ * para escrever ou digitar "/", então o botão deixa esse lugar à vista.
+ */
+function WriteBelow({ editor, block, label }: { editor: any; block: any; label: string }) {
+  if (!editor.isEditable) return null;
+  return (
+    <button type="button" data-testid="write-below"
+      onClick={() => {
+        const next = editor.getBlock(block.id) && editor.document[editor.document.findIndex((b: any) => b.id === block.id) + 1];
+        // Já existe uma linha vazia logo abaixo: usa ela em vez de criar outra.
+        const empty = next && next.type === "paragraph" && !(next.content ?? []).length ? next : editor.insertBlocks([{ type: "paragraph" }], block, "after")[0];
+        editor.setTextCursorPosition(empty, "start");
+        editor.focus();
+      }}
+      className="mt-1 flex items-center gap-1 rounded px-1.5 py-1 text-xs text-[var(--n-text-faint)] opacity-70 transition-opacity hover:bg-[var(--n-hover)] hover:text-[var(--n-text-muted)] hover:opacity-100">
+      <Plus size={12} /> {label}
+    </button>
+  );
+}
+
 export const DatabaseBlock = createReactBlockSpec(
   { type: "database", propSchema: { databaseId: { default: "" }, viewId: { default: "" }, linked: { default: false } }, content: "none" },
   {
@@ -56,7 +77,7 @@ export const DatabaseBlock = createReactBlockSpec(
       const relink = (databaseId: string, viewId?: string) =>
         editor.updateBlock(block, { props: { databaseId, viewId: viewId ?? "", linked: true } } as any);
       return (
-        <div contentEditable={false} className="my-2 w-full">
+        <div contentEditable={false} className="mb-3 mt-4 w-full">
           {block.props.databaseId
             ? <DatabaseView key={block.props.databaseId} databaseId={block.props.databaseId} initialView={block.props.viewId || undefined}
                 linked={block.props.linked} onRelink={editor.isEditable ? relink : undefined} />
@@ -67,6 +88,7 @@ export const DatabaseBlock = createReactBlockSpec(
                 {editor.isEditable && <LinkSourceForm onPick={relink} />}
               </div>
             )}
+          <WriteBelow editor={editor} block={block} label="Escrever abaixo da tabela (ou digite / para comandos)" />
         </div>
       );
     },
@@ -269,6 +291,7 @@ export const EmbedBlock = createReactBlockSpec(
         <div contentEditable={false} className="my-1 w-full">
           {!u ? <UrlPrompt label="Incorporar" onSubmit={(url) => editor.updateBlock(block, { props: { url } })} />
             : <EmbedFrame url={u} block={block} editor={editor} />}
+          {u && <WriteBelow editor={editor} block={block} label="Escrever abaixo" />}
         </div>
       );
     },
