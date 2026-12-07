@@ -159,6 +159,9 @@ const FN: Record<string, (...a: any[]) => any> = {
     return Math.trunc((x.getTime() - y.getTime()) / (UNIT[u] ?? DAY));
   },
   formatDate: (d, f = "DD/MM/YYYY") => formatDate(toDate(d), f),
+  // Início e fim de um período. Sem fim (um dia só), o fim é o próprio início.
+  dateStart: (d) => toDate(d),
+  dateEnd: (d) => (d instanceof Date && (d as Date & { end?: Date | null }).end) || toDate(d?.end ?? d),
   timestamp: (d) => toDate(d).getTime(),
   fromTimestamp: (n) => new Date(n),
 };

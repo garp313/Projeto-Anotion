@@ -20,10 +20,10 @@ export type ViewProps = {
 };
 
 const groupCol = (db: Db, view: DatabaseViewConfig) => db.schema.find((c) => c.id === view.groupBy);
-const titleOf = (r: DatabaseRow) => r.title || "Sem título";
+export const titleOf = (r: DatabaseRow) => r.title || "Sem título";
 
 /** Valor da propriedade de agrupamento para uma linha criada/solta naquele grupo. */
-function groupValue(col: ColumnSchema | undefined, g: Group): Record<string, any> {
+export function groupValue(col: ColumnSchema | undefined, g: Group): Record<string, any> {
   if (!col || g.id === "__all" || g.id === "__none") return {};
   if (col.type === "person") return { [col.id]: [g.value ?? { name: g.label }] };
   return { [col.id]: col.type === "multi_select" ? [g.id] : col.type === "checkbox" ? g.label === "Sim" : g.id };
@@ -464,9 +464,9 @@ export function GalleryView({ db, view, rows, open, defaults }: ViewProps) {
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const dateCol = (db: Db, view: DatabaseViewConfig) => db.schema.find((c) => c.id === view.dateProp) ?? db.schema.find((c) => c.type === "date");
+export const dateCol = (db: Db, view: DatabaseViewConfig) => db.schema.find((c) => c.id === view.dateProp) ?? db.schema.find((c) => c.type === "date");
 /** Sem data não há visão: o botão cria a propriedade e já aponta a visão para ela. */
-function NoDate({ db, view, kind }: { db: Db; view: DatabaseViewConfig; kind: "calendar" | "timeline" }) {
+export function NoDate({ db, view, kind }: { db: Db; view: DatabaseViewConfig; kind: "calendar" | "timeline" }) {
   return (
     <div className="py-10 text-center">
       <p className="mb-3 text-sm text-[var(--n-text-muted)]">
@@ -664,96 +664,3 @@ export function CalendarView({ db, view, rows, open, defaults }: ViewProps) {
   );
 }
 
-const DAY_W = 36;
-
-export function TimelineView({ db, view, rows, open, defaults }: ViewProps) {
-  const col = dateCol(db, view);
-  const [origin, setOrigin] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 7); d.setHours(0, 0, 0, 0); return d; });
-  const [drag, setDrag] = useState<{ id: string; dx: number } | null>(null);
-  if (!col) return <NoDate db={db} view={view} kind="timeline" />;
-  const days = Array.from({ length: 60 }, (_, i) => new Date(origin.getFullYear(), origin.getMonth(), origin.getDate() + i));
-  const index = (s: string) => Math.round((parseDay(s.slice(0, 10)).getTime() - origin.getTime()) / 86_400_000);
-  const today = iso(new Date());
-  const allDated = rows.filter((r) => asDate(rawValue(col, r, db.ctx)));
-  const undated = rows.filter((r) => !asDate(rawValue(col, r, db.ctx)));
-  // Item fora da janela ocupava linha vazia: a tela parecia sem dados, com o conteúdo lá embaixo.
-  const inView = (r: DatabaseRow) => {
-    const v = asDate(rawValue(col, r, db.ctx))!;
-    return index(rangeEnd(v)) >= 0 && index(v.start) < days.length;
-  };
-  const dated = allDated.filter(inView).sort((a, b) => asDate(rawValue(col, a, db.ctx))!.start.localeCompare(asDate(rawValue(col, b, db.ctx))!.start));
-  const earliest = allDated.map((r) => asDate(rawValue(col, r, db.ctx))!.start.slice(0, 10)).sort()[0];
-
-  const startDrag = (e: React.PointerEvent, r: DatabaseRow) => {
-    const x0 = e.clientX;
-    const cur = asDate(rawValue(col, r, db.ctx))!;
-    let dx = 0;
-    const move = (m: PointerEvent) => { dx = m.clientX - x0; setDrag({ id: r.id, dx }); };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      setDrag(null);
-      const delta = Math.round(dx / DAY_W);
-      if (Math.abs(dx) < 4) return open(r.id);
-      if (!delta) return;
-      const add = (s: string) => { const x = parseDay(s); x.setDate(x.getDate() + delta); return cur.time ? x.toISOString() : iso(x); };
-      db.setValue(r.id, col.id, { ...cur, start: add(cur.start), end: cur.end ? add(cur.end) : cur.end });
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
-  const shift = (n: number) => setOrigin((o) => new Date(o.getFullYear(), o.getMonth(), o.getDate() + n));
-
-  return (
-    <div>
-      <div className="mb-2 flex items-center justify-end gap-1">
-        {allDated.length > dated.length && <span className="mr-auto text-xs text-[var(--n-text-faint)]">{allDated.length - dated.length} fora deste período</span>}
-        {earliest && <button type="button" onClick={() => setOrigin(parseDay(earliest))} className="rounded px-2 py-0.5 text-xs hover:bg-[var(--n-hover)]">Início</button>}
-        <button type="button" aria-label="Voltar 30 dias" onClick={() => shift(-30)} className="rounded p-1 hover:bg-[var(--n-hover)]"><ChevronLeft size={15} /></button>
-        <button type="button" onClick={() => { const d = new Date(); d.setDate(d.getDate() - 7); d.setHours(0, 0, 0, 0); setOrigin(d); }} className="rounded px-2 py-0.5 text-xs hover:bg-[var(--n-hover)]">Hoje</button>
-        <button type="button" aria-label="Avançar 30 dias" onClick={() => shift(30)} className="rounded p-1 hover:bg-[var(--n-hover)]"><ChevronRight size={15} /></button>
-      </div>
-      <div className="n-scroll overflow-x-auto border-y border-[var(--n-border)]">
-        <div style={{ width: days.length * DAY_W }}>
-          <div className="flex border-b border-[var(--n-border)]">
-            {days.map((d) => (
-              <div key={iso(d)} style={{ width: DAY_W }} className={`shrink-0 py-1 text-center text-[10px] ${iso(d) === today ? "font-bold text-red-500" : "text-[var(--n-text-faint)]"}`}>
-                {d.getDate() === 1 || iso(d) === iso(days[0]) ? <span className="block">{d.toLocaleDateString("pt-BR", { month: "short" })}</span> : <span className="block">&nbsp;</span>}
-                {d.getDate()}
-              </div>
-            ))}
-          </div>
-          <div className="relative py-1" style={{ minHeight: 120 }}>
-            {days.map((d, i) => iso(d) === today && <span key="today" style={{ left: i * DAY_W + DAY_W / 2 }} className="absolute inset-y-0 w-px bg-red-500/60" />)}
-            {dated.map((r) => {
-              const v = asDate(rawValue(col, r, db.ctx))!;
-              // A barra começa na borda quando o item vem de antes da janela.
-              // Término em aberto: a barra vai até hoje.
-              const s = Math.max(index(v.start), 0), e = Math.min(index(rangeEnd(v)), days.length - 1);
-              const off = drag?.id === r.id ? drag.dx : 0;
-              return (
-                <div key={r.id} className="relative h-8">
-                  <button type="button" onPointerDown={(ev) => startDrag(ev, r)} title={titleOf(r)}
-                    style={{ left: s * DAY_W + off, width: (e - s + 1) * DAY_W }}
-                    className="absolute top-1 h-6 cursor-grab touch-none truncate rounded border border-[var(--n-border)] bg-[var(--n-callout)] px-1.5 text-left text-xs shadow-sm hover:brightness-95">
-                    <PageIcon icon={r.icon} /> {titleOf(r)}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-      {undated.length > 0 && (
-        <div className="mt-2">
-          <p className="text-xs text-[var(--n-text-faint)]">Sem data ({undated.length})</p>
-          {undated.map((r) => <button key={r.id} type="button" onClick={() => open(r.id)} className="mr-2 text-xs underline">{titleOf(r)}</button>)}
-        </div>
-      )}
-      <button type="button" onClick={() => db.addRow({ row_properties: { ...defaults, [col.id]: { start: today } } })}
-        className="mt-2 flex items-center gap-1 rounded px-2 py-1 text-sm text-[var(--n-text-faint)] hover:bg-[var(--n-hover)]">
-        <Plus size={14} /> Nova página
-      </button>
-    </div>
-  );
-}

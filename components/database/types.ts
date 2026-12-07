@@ -67,6 +67,8 @@ export type DatabaseViewConfig = {
   order?: string[];
   widths?: Record<string, number>;
   dateProp?: string | null;
+  /** Linha do tempo: largura dos dias. */
+  zoom?: "week" | "month" | "quarter";
   wrap?: boolean;
   calcs?: Record<string, RollupFn>;
   cardSize?: "small" | "medium" | "large";

@@ -137,7 +137,11 @@ export function rawValue(col: ColumnSchema, row: DatabaseRow, ctx: Ctx): any {
         if (!p) throw new Error(`Propriedade não encontrada: ${name}`);
         if (p.id === col.id) throw new Error("A fórmula referencia a si mesma");
         const v = rawValue(p, row, ctx);
-        if (p.type === "date") return asDate(v) ? parseDay(asDate(v)!.start) : "";
+        // O início, como sempre; o fim vai junto para dateEnd() (fim em aberto não tem fim).
+        if (p.type === "date") {
+          const d = asDate(v);
+          return d ? Object.assign(parseDay(d.start), { end: d.end && !d.openEnd ? parseDay(d.end) : null }) : "";
+        }
         if (p.type === "created_time" || p.type === "last_edited_time") return v ? new Date(v) : "";
         if (p.type === "select" || p.type === "status") return optionLabel(p, v);
         if (p.type === "multi_select") return (v ?? []).map((id: string) => optionLabel(p, id));

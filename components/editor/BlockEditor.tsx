@@ -5,7 +5,8 @@ import { pt } from "@blocknote/core/locales";
 import { SuggestionMenuController, getDefaultReactSlashMenuItems, useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Calendar, Code2, FileText, Link2, ListChecks, ListTree, Minus, MessageSquareQuote, Table, User } from "lucide-react";
+import { Bookmark, Calendar, Code2, FileText, Link2, ListChecks, ListTree, Minus, MessageSquareQuote, Palmtree, Table, User } from "lucide-react";
+import { createVacationTemplate } from "@/lib/tasks";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/mantine/style.css";
 import { schema } from "./blocks";
@@ -72,6 +73,18 @@ export function BlockEditor({ pageId, initialContent, onStatus }: Props) {
               .select("id").single();
             if (error) return;
             insertOrUpdateBlock(editor, { type: "database", props: { databaseId: data.id } } as any);
+            qc.invalidateQueries({ queryKey: ["pages"] });
+          },
+        },
+        {
+          title: "Controle de férias", subtext: "Banco pronto com linha do tempo por colaborador.", aliases: ["ferias", "férias", "vacation", "ausencia", "ausência", "folga"], group: "Blocos básicos",
+          icon: <Palmtree size={18} />,
+          onItemClick: async () => {
+            const page = qc.getQueryData<{ workspace_id: string }>(["page", pageId]);
+            if (!page) return;
+            const id = await createVacationTemplate(page.workspace_id, pageId).catch(() => null);
+            if (!id) return;
+            insertOrUpdateBlock(editor, { type: "database", props: { databaseId: id } } as any);
             qc.invalidateQueries({ queryKey: ["pages"] });
           },
         },

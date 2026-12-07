@@ -169,3 +169,38 @@ export async function createTaskTemplate(workspaceId: string): Promise<string> {
   if (error) throw error;
   return tasksId;
 }
+
+/** Fórmula de dias do período, contando o primeiro e o último dia. */
+export const VACATION_DAYS = 'dateBetween(dateEnd(prop("Período")), prop("Período"), "days") + 1';
+
+/**
+ * Banco "Controle de Férias" dentro de uma página: cada linha é um período de uma pessoa.
+ * Abre na Linha do tempo agrupada por colaborador, para ver quem sai junto.
+ */
+export async function createVacationTemplate(workspaceId: string, parentId: string | null): Promise<string> {
+  const id = crypto.randomUUID();
+  const schema: ColumnSchema[] = [
+    { id: "title", name: "Nome", type: "title" },
+    { id: "who", name: "Colaborador", type: "person" },
+    { id: "period", name: "Período", type: "date" },
+    { id: "days", name: "Dias", type: "formula", formula: VACATION_DAYS },
+    {
+      id: "status", name: "Status", type: "status",
+      options: [
+        { id: "asked", value: "Solicitada", color: color("Amarelo"), group: "todo" },
+        { id: "ok", value: "Aprovada", color: color("Verde"), group: "complete" },
+        { id: "no", value: "Recusada", color: color("Vermelho"), group: "complete" },
+      ],
+    },
+    { id: "note", name: "Observação", type: "text" },
+  ];
+  const timeline = { ...defaultView("timeline", schema), name: "Linha do tempo", dateProp: "period", groupBy: "who", zoom: "month" as const };
+  const table = { ...defaultView("table", schema), name: "Todas" };
+  const calendar = { ...defaultView("calendar", schema), name: "Calendário", dateProp: "period" };
+  const { error } = await createClient().from("pages").insert({
+    id, workspace_id: workspaceId, parent_id: parentId, title: "Controle de Férias", icon: "🌴", is_database: true, position: Date.now(),
+    database_schema: schema, row_properties: { __views: [timeline, table, calendar] },
+  });
+  if (error) throw error;
+  return id;
+}
