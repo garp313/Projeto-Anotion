@@ -411,7 +411,32 @@ function Toolbar({ view, db, rows, search, setSearch, onNew, defaults, onCreated
   );
 }
 
-export function DatabaseView({ databaseId, initialView, onRelink, linked }: { databaseId: string; initialView?: string } & Relink) {
+/** Nome do banco no topo do cartão, quando ele está dentro de uma página: editável ali mesmo. */
+function EmbeddedTitle({ db }: { db: Db }) {
+  const { updatePage } = usePageTree();
+  const saved = db.page?.title ?? "";
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    const t = (text ?? saved).trim();
+    setText(null);
+    if (t !== saved) updatePage.mutate({ id: db.id, patch: { title: t } });
+  };
+  return (
+    <div className="mb-3 flex items-center gap-2">
+      <span className="text-xl leading-none"><PageIcon icon={db.page?.icon || "🗂️"} /></span>
+      <input value={text ?? saved} onChange={(e) => setText(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setText(null); (e.target as HTMLInputElement).blur(); } }}
+        placeholder="Banco sem nome" aria-label="Nome do banco"
+        className="min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none placeholder:text-[var(--n-text-faint)]" />
+      <Link href={`/workspace/${db.id}`} title="Abrir este banco em página inteira"
+        className="flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-xs text-[var(--n-text-faint)] hover:bg-[var(--n-hover)] hover:text-[var(--n-text-muted)]">
+        <Maximize2 size={12} /> Abrir como página
+      </Link>
+    </div>
+  );
+}
+
+export function DatabaseView({ databaseId, initialView, onRelink, linked, embedded }: { databaseId: string; initialView?: string; embedded?: boolean } & Relink) {
   const db = useDatabase(databaseId);
   const [activeId, setActiveId] = useState<string | null>(initialView ?? null);
   const [search, setSearch] = useState("");
@@ -461,9 +486,10 @@ export function DatabaseView({ databaseId, initialView, onRelink, linked }: { da
     <RelinkCtx.Provider value={{ onRelink, linked }}>
     <div className="w-full">
       <SourcesBar db={db} />
+      {embedded && !linked && <EmbeddedTitle db={db} />}
       {linked && (
         // Mesmos dados do banco de origem: o título com link evita achar que é uma cópia.
-        <Link href={`/workspace/${db.id}`} className="mb-1 inline-flex items-center gap-1 text-sm font-semibold hover:underline">
+        <Link href={`/workspace/${db.id}`} className={`inline-flex items-center gap-1 font-semibold hover:underline ${embedded ? "mb-3 text-lg" : "mb-1 text-sm"}`}>
           <ArrowUpRight size={14} className="text-[var(--n-text-faint)]" /> <PageIcon icon={db.page?.icon} /> {db.page?.title || "Sem título"}
         </Link>
       )}

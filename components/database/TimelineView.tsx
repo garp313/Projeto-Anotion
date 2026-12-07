@@ -12,7 +12,7 @@ import {
 } from "@/lib/timeline";
 
 const LINE = 32;
-const LABEL_W = 160;
+const LABEL_W = 210;
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
@@ -230,9 +230,9 @@ export function TimelineView({ db, view, rows, open, defaults }: ViewProps) {
           )}
 
           {group && !groups.length && (
-            <p className="sticky left-0 px-2 py-3 text-xs text-[var(--n-text-faint)]">
+            <div className="sticky left-0 w-fit max-w-full px-2 py-3 text-xs text-[var(--n-text-faint)]">
               Nada lançado ainda. Use “+ Nova página” abaixo; depois, desenhe na faixa de cada {group.name.toLowerCase()} para lançar os próximos períodos.
-            </p>
+            </div>
           )}
           {group ? groups.map((g) => {
             const gi = g.rows.map(itemOf).filter((x): x is Item => Boolean(x));

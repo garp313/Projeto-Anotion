@@ -77,10 +77,13 @@ export const DatabaseBlock = createReactBlockSpec(
       const relink = (databaseId: string, viewId?: string) =>
         editor.updateBlock(block, { props: { databaseId, viewId: viewId ?? "", linked: true } } as any);
       return (
-        <div contentEditable={false} className="mb-3 mt-4 w-full">
+        <div contentEditable={false} className="mb-4 mt-8 w-full">
+          {/* Cada banco num cartão próprio: com várias tabelas na página, fica claro onde uma termina e a outra começa. */}
+          <div data-testid="database-card" style={{ ["--n-bg" as string]: "var(--n-bg-sidebar)" }}
+            className="rounded-xl border border-[var(--n-border)] bg-[var(--n-bg-sidebar)] px-4 pb-3 pt-4 shadow-sm">
           {block.props.databaseId
             ? <DatabaseView key={block.props.databaseId} databaseId={block.props.databaseId} initialView={block.props.viewId || undefined}
-                linked={block.props.linked} onRelink={editor.isEditable ? relink : undefined} />
+                linked={block.props.linked} embedded onRelink={editor.isEditable ? relink : undefined} />
             : (
               <div className="rounded-md border border-dashed border-[var(--n-border)] p-2">
                 <p className="px-1 pb-1 text-sm font-medium">Visão vinculada</p>
@@ -88,6 +91,7 @@ export const DatabaseBlock = createReactBlockSpec(
                 {editor.isEditable && <LinkSourceForm onPick={relink} />}
               </div>
             )}
+          </div>
           <WriteBelow editor={editor} block={block} label="Escrever abaixo da tabela (ou digite / para comandos)" />
         </div>
       );
