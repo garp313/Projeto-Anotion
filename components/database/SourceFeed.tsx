@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Database, Link2, X } from "lucide-react";
+import { AlertTriangle, Database, Link2, Lock, ShieldCheck, X } from "lucide-react";
 import { usePageTree } from "@/lib/hooks/usePageTree";
 import { memberName, useMyRole } from "@/lib/collab";
 import { useDatabase, type Db } from "./useDatabase";
 import type { ColumnSchema, DatabaseRow } from "./types";
 import { applyView, asDate, dueDay, parseDay } from "./values";
-import { compatible, effectiveMap, feedKey, mirrorRow, nestedUnderSource, setWriter, toSource, type Feed, type SourceMap, type SourceRef } from "./sources";
+import { POLICY_LABEL, compatible, effectiveMap, feedKey, mirrorRow, nestedUnderSource, setWriter, toSource, type Feed, type SourceMap, type SourcePolicy, type SourceRef } from "./sources";
 import { LinkSourceForm } from "./LinkSource";
 import { OptionTag, Pop, dbLabel, menuItem } from "./ui";
 
@@ -80,9 +80,70 @@ function ConnectForm({ db, replacing, onDone }: { db: Db; replacing?: SourceRef;
   );
 }
 
+/** Quem pode mexer nas conexões deste banco. Só dono e administradores veem e mudam. */
+export function SourcePolicyEditor({ db, onDone }: { db: Db; onDone: () => void }) {
+  const [mode, setMode] = useState<SourcePolicy["mode"]>(db.sourcePolicy.mode);
+  const [people, setPeople] = useState<string[]>(db.sourcePolicy.people ?? []);
+  const [note, setNote] = useState<string | null>(null);
+  const editors = db.teamMembers.filter((m) => m.role === "editor");
+  const save = async () => {
+    try {
+      await db.setSourcePolicy(mode === "people" ? { mode, people } : { mode });
+      onDone();
+    } catch { setNote("Não foi possível salvar. Só o dono e os administradores mudam esta regra."); }
+  };
+  return (
+    <div className="space-y-2 p-2 text-sm" aria-label="Quem pode mexer nas conexões">
+      <p className="text-xs font-medium">Quem pode conectar, trocar, revisar e desconectar fontes deste banco</p>
+      {(Object.keys(POLICY_LABEL) as SourcePolicy["mode"][]).map((m) => (
+        <label key={m} className="flex items-center gap-2 text-xs">
+          <input type="radio" name={`policy-${db.id}`} checked={mode === m} onChange={() => setMode(m)} /> {POLICY_LABEL[m]}
+        </label>
+      ))}
+      {mode === "people" && (
+        <div className="max-h-40 space-y-0.5 overflow-y-auto rounded border border-[var(--n-border)] p-1">
+          {editors.length ? editors.map((m) => (
+            <label key={m.id} className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-[var(--n-hover)]">
+              <input type="checkbox" checked={people.includes(m.id)} aria-label={`Liberar ${m.name || m.email}`}
+                onChange={() => setPeople((p) => (p.includes(m.id) ? p.filter((x) => x !== m.id) : [...p, m.id]))} />
+              <span className="truncate">{m.name || m.email}</span>
+            </label>
+          )) : <p className="px-1 py-1 text-xs text-[var(--n-text-faint)]">Ninguém do time com “Pode editar” ainda.</p>}
+        </div>
+      )}
+      <p className="text-[11px] text-[var(--n-text-faint)]">Dono e administradores sempre podem. Quem só lê nunca pode. A regra também vale no servidor.</p>
+      {note && <p role="alert" className="text-xs text-red-500">{note}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={() => void save()} className="flex-1 rounded bg-[var(--n-accent)] px-2 py-1 text-xs font-medium text-white">Salvar</button>
+        <button type="button" onClick={onDone} className="flex-1 rounded border border-[var(--n-border)] px-2 py-1 text-xs hover:bg-[var(--n-hover)]">Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+/** Item do menu "…" para dono e administradores: abre a regra das conexões. */
+export function SourcePolicyItem({ db }: { db: Db }) {
+  const [open, setOpen] = useState(false);
+  if (!db.isTeamManager) return null;
+  if (!open) return (
+    <button type="button" className={menuItem} onClick={() => setOpen(true)}>
+      <ShieldCheck size={14} /> Quem pode mexer nas conexões
+    </button>
+  );
+  return <SourcePolicyEditor db={db} onDone={() => setOpen(false)} />;
+}
+
+/** Aviso para quem não pode mexer nas conexões deste banco. */
+const lockedNote = (db: Db) =>
+  db.sourcePolicy.mode === "people" ? "Só dono, administradores e pessoas liberadas mexem nas conexões deste banco."
+    : "Só dono e administradores mexem nas conexões deste banco.";
+
 /** Botão para o menu "…" do banco. */
 export function ConnectSourceItem({ db, onDone }: { db: Db; onDone: () => void }) {
   const [open, setOpen] = useState(false);
+  if (!db.canManageSources) return (
+    <p className={`${menuItem} cursor-default text-[var(--n-text-faint)]`} title={lockedNote(db)}><Lock size={14} /> Conectar fonte (sem permissão)</p>
+  );
   if (!open) return <button type="button" className={menuItem} onClick={() => setOpen(true)}><Link2 size={14} /> Conectar fonte de dados</button>;
   return <ConnectForm db={db} onDone={() => { setOpen(false); onDone(); }} />;
 }
@@ -92,6 +153,8 @@ export function SourcesBar({ db }: { db: Db }) {
   const [reviewing, setReviewing] = useState<SourceRef | null>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [policy, setPolicy] = useState(false);
+  const can = db.canManageSources;
   const nested = useMemo(() => nestedUnderSource(db.rows, db.schema).size, [db.rows, db.schema]);
   if (!db.sources.length) return null;
   return (
@@ -115,22 +178,31 @@ export function SourcesBar({ db }: { db: Db }) {
             )}
             {pending > 0 && <span className="text-orange-600">{pending} {pending === 1 ? "valor sem par" : "valores sem par"}</span>}
             <span className="ml-auto flex items-center gap-1">
-              <Pop open={replacing === ref.id} onOpenChange={(o) => setReplacing(o ? ref.id : null)} width={320} align="end"
+              {!can && <span className="flex items-center gap-1 text-[var(--n-text-faint)]" title={lockedNote(db)}><Lock size={11} /> {lockedNote(db)}</span>}
+              {can && <><Pop open={replacing === ref.id} onOpenChange={(o) => setReplacing(o ? ref.id : null)} width={320} align="end"
                 triggerClass="rounded px-1.5 py-0.5 hover:bg-[var(--n-active)]" trigger={<span>{feed?.state === "missing" ? "Reconectar" : "Trocar"}</span>}>
                 <ConnectForm db={db} replacing={ref} onDone={() => setReplacing(null)} />
               </Pop>
               {feed?.state === "ok" && (
                 <button type="button" onClick={() => setReviewing(ref)} className={`rounded px-1.5 py-0.5 hover:bg-[var(--n-active)] ${pending ? "font-medium text-orange-600" : ""}`}>Revisar mapeamento</button>
               )}
-              <button type="button" onClick={() => void db.disconnectSource(ref.id)} className="rounded px-1.5 py-0.5 text-red-500 hover:bg-[var(--n-active)]">Desconectar</button>
+              <button type="button" onClick={() => void db.disconnectSource(ref.id)} className="rounded px-1.5 py-0.5 text-red-500 hover:bg-[var(--n-active)]">Desconectar</button></>}
+              {db.isTeamManager && (
+                <Pop open={policy} onOpenChange={setPolicy} width={320} align="end" triggerClass="rounded p-1 text-[var(--n-text-faint)] hover:bg-[var(--n-active)]"
+                  trigger={<ShieldCheck size={13} aria-label="Quem pode mexer nas conexões" />}>
+                  <SourcePolicyEditor db={db} onDone={() => setPolicy(false)} />
+                </Pop>
+              )}
             </span>
           </div>
         );
       })}
-      <Pop open={adding} onOpenChange={setAdding} width={320} triggerClass="rounded px-2 py-0.5 text-xs text-[var(--n-text-faint)] hover:bg-[var(--n-hover)]"
-        trigger={<span>+ Conectar outra fonte</span>}>
-        <ConnectForm db={db} onDone={() => setAdding(false)} />
-      </Pop>
+      {can && (
+        <Pop open={adding} onOpenChange={setAdding} width={320} triggerClass="rounded px-2 py-0.5 text-xs text-[var(--n-text-faint)] hover:bg-[var(--n-hover)]"
+          trigger={<span>+ Conectar outra fonte</span>}>
+          <ConnectForm db={db} onDone={() => setAdding(false)} />
+        </Pop>
+      )}
       {nested > 0 && (
         <span className="ml-2 text-xs text-[var(--n-text-faint)]">
           {db.showNested ? `${nested} ${nested === 1 ? "tarefa ligada" : "tarefas ligadas"} a itens da fonte aparecem separadas · `

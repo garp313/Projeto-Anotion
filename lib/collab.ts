@@ -25,6 +25,25 @@ export function useMembers() {
   });
 }
 
+export type TeamMember = { id: string; name: string; email: string; role: "owner" | "admin" | "editor" | "viewer" };
+
+/** Meu papel no time (dono, administrador, edita, só lê) e a lista do time. Sem a migration 0014, `known` é falso. */
+export function useTeamRole() {
+  return useQuery({
+    queryKey: ["team-role"],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const supabase = createClient();
+      const { data: auth } = await supabase.auth.getSession();
+      const id = auth.session?.user.id ?? null;
+      const { data, error } = await supabase.rpc("team_members");
+      if (error || !id) return { id, role: null, known: false, members: [] as TeamMember[] };
+      const members = data as TeamMember[];
+      return { id, role: members.find((m) => m.id === id)?.role ?? null, known: true, members };
+    },
+  });
+}
+
 /** Papel no time. O dono do workspace não aparece como membro: vale como editor. */
 export function useMyRole() {
   return useQuery({

@@ -22,7 +22,7 @@ import { TimelineView } from "./TimelineView";
 import { Choice, CopyIdItem, Pop, PropIcon, fieldClass, menuItem, toolbarBtn } from "./ui";
 import { DateText } from "./DatePicker";
 import { LinkSourceForm } from "./LinkSource";
-import { ConnectSourceItem, DashboardSummary, SourcesBar } from "./SourceFeed";
+import { ConnectSourceItem, DashboardSummary, SourcePolicyItem, SourcesBar } from "./SourceFeed";
 import { nestedUnderSource } from "./sources";
 import { PageIcon } from "@/components/PageIcon";
 
@@ -293,6 +293,7 @@ function DataMenu({ db, view, rows }: { db: Db; view: DatabaseViewConfig; rows: 
       })}
       <MoveToTasks db={db} onDone={setNote} />
       <ConnectSourceItem db={db} onDone={() => setOpen(false)} />
+      <SourcePolicyItem db={db} />
       {onRelink && (
         <button type="button" className={menuItem} onClick={() => setLinking(true)}>
           <Link2 size={14} /> Mostrar outro banco aqui

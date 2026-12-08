@@ -14,6 +14,32 @@ export type SourceMap = {
   /** Linha do banco de pessoas da fonte → membro do time. null = sem par. */
   people: Record<string, string | null>;
 };
+/** Quem pode conectar, trocar, revisar e desconectar fontes deste banco (row_properties.__sourcePolicy). */
+export type SourcePolicy = { mode: "admins" | "people" | "editors"; people?: string[] };
+export type TeamRole = "owner" | "admin" | "editor" | "viewer";
+export type TeamMe = { id: string | null; role: TeamRole | null; known: boolean };
+
+export const sourcePolicyOf = (props?: Record<string, any> | null): SourcePolicy =>
+  props?.__sourcePolicy?.mode ? props.__sourcePolicy : { mode: "admins" };
+
+/**
+ * Mesma regra da trava no banco de dados (migration 0019). Dono e administradores sempre podem;
+ * quem só lê nunca. Sem a migration 0014 (papéis desconhecidos) fica como antes: quem edita pode.
+ */
+export function canManageSources(policy: SourcePolicy, me: TeamMe): boolean {
+  if (!me.known) return true;
+  if (me.role === "owner" || me.role === "admin") return true;
+  if (me.role !== "editor") return false;
+  if (policy.mode === "editors") return true;
+  return policy.mode === "people" && Boolean(me.id && policy.people?.includes(me.id));
+}
+
+export const POLICY_LABEL: Record<SourcePolicy["mode"], string> = {
+  admins: "Só dono e administradores",
+  people: "Dono, administradores e pessoas escolhidas",
+  editors: "Todos que podem editar o banco",
+};
+
 export type Person = { id: string; name: string; email?: string };
 
 export const norm = (s: string) =>

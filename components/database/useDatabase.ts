@@ -5,11 +5,11 @@ import { createClient } from "@/lib/supabase/client";
 import { fetchPage, type PageFull } from "@/lib/hooks/usePageTree";
 import type { ColumnSchema, DatabaseRow, DatabaseViewConfig } from "./types";
 import { COLORS, DEFAULT_SCHEMA, defaultView, newId } from "./types";
-import { feedKey, writeMirror, type Feed, type SourceMap, type SourceRef } from "./sources";
+import { canManageSources, feedKey, sourcePolicyOf, writeMirror, type Feed, type SourceMap, type SourcePolicy, type SourceRef } from "./sources";
 import type { Ctx, RelatedDb } from "./values";
 import { addMirror, detachMirror, mirrorIsValid, removeMirror, repairRelations, rollupsOf } from "./relations";
 import { spawnNextOccurrence } from "@/lib/tasks";
-import { memberName, scheduleEmails, useMembers, type Member } from "@/lib/collab";
+import { memberName, scheduleEmails, useMembers, useTeamRole, type Member } from "@/lib/collab";
 import { setRowProp } from "@/lib/rowProps";
 import { toast } from "@/lib/toast";
 import { applyPlan, automationsOf, planChange, planCreate, type Automation, type Plan } from "@/lib/automations";
@@ -69,6 +69,7 @@ export function useDatabase(databaseId: string) {
   const schema = useMemo(() => schemaOf(page.data), [page.data]);
 
   // Fontes conectadas: as linhas delas chegam prontas (já traduzidas) pelo SourceFeed de cada uma.
+  const team = useTeamRole();
   const sources: SourceRef[] = page.data?.row_properties?.__sources ?? NO_SOURCES;
   const feedQueries = useQueries({
     queries: sources.map((s) => ({ queryKey: feedKey(databaseId, s.id), queryFn: async () => null as Feed | null, enabled: false, staleTime: Infinity })),
@@ -476,6 +477,12 @@ export function useDatabase(databaseId: string) {
     isLoading: rowsQuery.isLoading || page.isLoading,
     error: rowsQuery.error ?? page.error,
     saveSchema, saveColumn, addColumn, removeColumn, linkRelation, linkRollup, unlinkMirror, addSelfRelation, createRelated, setViews, saveView, patchProp,
+    // Conexões entre tabelas: quem pode mexer segue a regra do banco (a mesma trava existe no servidor).
+    sourcePolicy: sourcePolicyOf(page.data?.row_properties),
+    setSourcePolicy: (next: SourcePolicy) => patchProp("__sourcePolicy", next),
+    canManageSources: team.isLoading ? false : canManageSources(sourcePolicyOf(page.data?.row_properties), team.data ?? { id: null, role: null, known: false }),
+    isTeamManager: team.data?.role === "owner" || team.data?.role === "admin" || (team.data ? !team.data.known : false),
+    teamMembers: team.data?.members ?? [],
     automations: automationsOf(page.data),
     sla: slaOf(page.data),
     setSla: (next: Sla | null) => patchProp("__sla", next),
