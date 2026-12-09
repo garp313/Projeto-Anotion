@@ -6,10 +6,12 @@ import { Choice } from "../ui";
 import { DraftInput, FilterList } from "../FilterList";
 import {
   BUCKET_LABEL, CREATED, DONE, FN_LABEL, ONLY_LABEL, READY, TYPE_LABEL, axisColumns, chartName, isDateAxis, numericColumns,
-  type Bucket, type ChartType, type DashChart, type MeasureFn, type Only,
+  type Bucket, type ChartColor, type ChartType, type DashChart, type MeasureFn, type Only,
 } from "@/lib/dashboard";
 import { dueColumn } from "@/lib/automations";
-import { vizColor } from "./marks";
+import { useState } from "react";
+import { paint } from "./marks";
+import { ColorPicker } from "./ColorPicker";
 
 const NONE = "__none__";
 const ICON: Record<ChartType, typeof Hash> = {
@@ -23,14 +25,24 @@ function Field({ title, children }: { title: string; children: React.ReactNode }
   return <div className="mb-3"><span className={label}>{title}</span>{children}</div>;
 }
 
-export function ChartEditor({ chart, db, onChange, onClose, onDuplicate, onRemove }: {
+export function ChartEditor({ chart, db, parts = [], onChange, onClose, onDuplicate, onRemove }: {
   chart: DashChart; db: Db;
+  /** Séries (ou fatias da rosca) que o gráfico mostra agora, para escolher a cor de cada uma. */
+  parts?: { key: string; label: string }[];
   onChange: (next: DashChart) => void; onClose: () => void; onDuplicate: () => void; onRemove: () => void;
 }) {
   const set = (p: Partial<DashChart>) => onChange({ ...chart, ...p });
   const schema = db.schema;
   const ready = READY.includes(chart.type);
   const bigNumber = chart.type === "number" || chart.type === "on_time";
+  // Rosca: cor por fatia. Com "Dividir por": cor por série. Senão, uma cor só.
+  const perPart = chart.type === "donut" || (Boolean(chart.series) && ["bar", "column", "line"].includes(chart.type));
+  const [openPart, setOpenPart] = useState<string | null>(null);
+  const setPartColor = (key: string, c: ChartColor | undefined) => {
+    const next = { ...(chart.colors ?? {}) };
+    if (c === undefined) delete next[key]; else next[key] = c;
+    set({ colors: Object.keys(next).length ? next : undefined });
+  };
   const hasX = ["bar", "column", "line", "donut", "table"].includes(chart.type);
   const dateX = isDateAxis(schema, chart.x);
   const measure = chart.measure ?? { fn: "count" as MeasureFn };
@@ -166,17 +178,38 @@ export function ChartEditor({ chart, db, onChange, onClose, onDuplicate, onRemov
 
         {chart.type !== "table" && (
           <Field title={bigNumber ? "Cor do indicador" : "Aparência"}>
-            {chart.type !== "donut" && !chart.series && (
-              <div className="mb-2 flex gap-1.5" role="radiogroup" aria-label="Cor">
-                {bigNumber && (
-                  <button type="button" role="radio" aria-checked={chart.color === undefined} aria-label="Cor padrão" title="Cor padrão do texto"
-                    onClick={() => set({ color: undefined })}
-                    className={`flex h-6 w-6 items-center justify-center rounded-full border-2 bg-[var(--n-text)] ${chart.color === undefined ? "border-[var(--n-accent)]" : "border-transparent"}`} />
-                )}
-                {Array.from({ length: 6 }, (_, i) => (
-                  <button key={i} type="button" role="radio" aria-checked={(chart.color ?? (bigNumber ? -1 : 0)) === i} aria-label={`Cor ${i + 1}`} onClick={() => set({ color: i })}
-                    className={`h-6 w-6 rounded-full border-2 ${(chart.color ?? (bigNumber ? -1 : 0)) === i ? "border-[var(--n-text)]" : "border-transparent"}`} style={{ background: vizColor(i) }} />
-                ))}
+            {perPart ? (
+              <div className="mb-2 space-y-1" aria-label="Cores">
+                <p className="text-[11px] text-[var(--n-text-faint)]">{chart.type === "donut" ? "Cor de cada fatia" : "Cor de cada série"}</p>
+                {parts.length === 0 && <p className="text-xs text-[var(--n-text-faint)]">Sem dados nesta visão para escolher as cores.</p>}
+                {parts.map((p, i) => {
+                  const open = openPart === p.key;
+                  return (
+                    <div key={p.key} className="rounded border border-[var(--n-border)]">
+                      <button type="button" aria-expanded={open} aria-label={`Cor de ${p.label}`} onClick={() => setOpenPart(open ? null : p.key)}
+                        className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-xs hover:bg-[var(--n-hover)]">
+                        <span className="h-3.5 w-3.5 shrink-0 rounded-sm" style={{ background: paint(chart.colors?.[p.key], i) }} aria-hidden />
+                        <span className="min-w-0 flex-1 truncate">{p.label}</span>
+                        {chart.colors?.[p.key] !== undefined && (
+                          <span role="button" tabIndex={0} className="text-[11px] text-[var(--n-text-faint)] hover:underline"
+                            onClick={(e) => { e.stopPropagation(); setPartColor(p.key, undefined); }}
+                            onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setPartColor(p.key, undefined); } }}>
+                            restaurar
+                          </span>
+                        )}
+                      </button>
+                      {open && (
+                        <div className="border-t border-[var(--n-border)] p-2">
+                          <ColorPicker label={`Cor de ${p.label}`} value={chart.colors?.[p.key]} fallback={i} onChange={(c) => setPartColor(p.key, c)} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="mb-2">
+                <ColorPicker value={chart.color} allowDefault={bigNumber} onChange={(color) => set({ color })} />
               </div>
             )}
             {(chart.type === "bar" || chart.type === "column" || chart.type === "line") && (

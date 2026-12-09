@@ -15,7 +15,7 @@ import { formatDuration, type Change } from "@/lib/sla";
 import { useStatusHistory } from "@/lib/hooks/useStatusHistory";
 import { dueColumn } from "@/lib/automations";
 import { todayInBrazil } from "@/lib/scheduledEmail";
-import { BarsH, BigNumber, Columns, DataTable, Donut, Legend, Lines, vizColor, type Tip } from "./dashboard/marks";
+import { BarsH, BigNumber, Columns, DataTable, Donut, Legend, Lines, paint, type Tip } from "./dashboard/marks";
 import { ChartEditor } from "./dashboard/ChartEditor";
 
 const ROW_H = 72;
@@ -52,8 +52,8 @@ function ChartBody({ chart, db, data, asTable, onTip, onPick, active }: {
   const rows = useMemo(() => (READY.includes(chart.type) ? data.rows : chartRows(data.rows, chart, db.ctx, data.today)), [chart, data.rows, db.ctx, data.today]);
   const agg = useMemo(() => (["bar", "column", "line", "donut", "table"].includes(chart.type) ? aggregate(rows, chart, db.ctx) : null), [chart, rows, db.ctx]);
   const fmt = (v: number) => formatMeasure(v, chart, schema);
-  const numColor = chart.color === undefined ? undefined : vizColor(chart.color);
-  const one = () => vizColor(chart.color ?? 0);
+  const numColor = chart.color === undefined ? undefined : paint(chart.color, 0);
+  const one = () => paint(chart.color, 0);
 
   if (chart.type === "on_time") {
     const r = onTime(data.rows, schema, data.history);
@@ -92,7 +92,8 @@ function ChartBody({ chart, db, data, asTable, onTip, onPick, active }: {
         ...(multi && (chart.measure?.fn ?? "count") !== "avg" ? [fmt(agg.series.reduce((a, s) => a + s.values[i], 0))] : [])])} />;
   }
   const single = agg.series.length === 1;
-  const colorOf = (i: number) => vizColor(single && chart.type !== "donut" ? chart.color ?? 0 : i);
+  const colorOf = (i: number) => chart.type === "donut" ? paint(chart.colors?.[agg.categories[i]?.key], i)
+    : single ? paint(chart.color, 0) : paint(chart.colors?.[agg.series[i]?.key], i);
   const pick = onPick ? (key: string) => key !== OTHERS && onPick(key, agg.categories.find((c) => c.key === key)?.label ?? key) : undefined;
   const props = { categories: agg.categories, series: agg.series, fmt, colorOf, stacked: chart.stacked !== false, labels: chart.labels ?? chart.type === "bar", onTip, onPick: pick, active };
   if (chart.type === "bar") return <BarsH {...props} />;
@@ -126,7 +127,7 @@ function Card({ chart, db, data, editing, dragging, onTip, onPick, active, onEdi
         onPointerDown={editing && !narrow ? onDragStart : undefined}>
         {editing && !narrow && <GripHorizontal size={13} className="shrink-0 text-[var(--n-text-faint)]" aria-hidden />}
         <h3 className={`mr-auto min-w-0 truncate ${isNumber ? "text-xs text-[var(--n-text-muted)]" : "text-sm font-medium"}`} title={title}>{title}</h3>
-        {legendSeries && <span className="hidden min-w-0 sm:block"><Legend series={legendSeries} colorOf={vizColor} /></span>}
+        {legendSeries && <span className="hidden min-w-0 sm:block"><Legend series={legendSeries} colorOf={(j) => paint(chart.colors?.[legendSeries[j]?.key], j)} /></span>}
         {!isNumber && chart.type !== "table" && (
           <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setAsTable((t) => !t)} aria-label={asTable ? "Ver gráfico" : "Ver tabela"} title={asTable ? "Ver gráfico" : "Ver tabela"} className={iconBtn}>
             {asTable ? <BarChart3 size={13} /> : <TableIcon size={13} />}
@@ -218,6 +219,12 @@ export function ChartsView({ db, view, rows }: ViewProps) {
   const rowsTall = Math.max(1, ...charts.map((c) => c.layout.y + c.layout.h));
   const editing_ = editing && canEdit;
   const editChart = saved.find((c) => c.id === editId);
+  // O que o gráfico em edição mostra agora: fatias da rosca ou séries, para escolher a cor de cada uma.
+  const editParts = useMemo(() => {
+    if (!editChart || !["bar", "column", "line", "donut"].includes(editChart.type) || !editChart.x) return [];
+    const agg = aggregate(chartRows(rows, editChart, db.ctx, today), editChart, db.ctx);
+    return editChart.type === "donut" ? agg.categories : agg.series.map((s) => ({ key: s.key, label: s.name }));
+  }, [editChart, rows, db.ctx, today]);
 
   return (
     <div className="space-y-3 py-2" aria-label="Gráficos">
@@ -276,7 +283,7 @@ export function ChartsView({ db, view, rows }: ViewProps) {
       )}
 
       {editChart && editing_ && (
-        <ChartEditor chart={editChart} db={db} onChange={update} onClose={() => setEditId(null)}
+        <ChartEditor key={editChart.id} chart={editChart} db={db} parts={editParts} onChange={update} onClose={() => setEditId(null)}
           onDuplicate={() => duplicate(editChart.id)} onRemove={() => remove(editChart.id)} />
       )}
       {tip && (

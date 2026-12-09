@@ -19,6 +19,9 @@ export type MarkProps = {
 };
 
 export const vizColor = (i: number) => `var(--viz-${(((i % 6) + 6) % 6) + 1})`;
+/** Cor escolhida pelo usuário: índice da paleta ou "#rrggbb"; sem escolha, usa a posição na paleta. */
+export const paint = (c: number | string | undefined, fallback: number) =>
+  typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : vizColor(typeof c === "number" ? c : fallback);
 
 /** Tamanho do elemento, atualizado quando o bloco é redimensionado. */
 function useSize<T extends HTMLElement>() {

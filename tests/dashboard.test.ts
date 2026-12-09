@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ColumnSchema, DatabaseRow } from "@/components/database/types";
 import type { Ctx } from "@/components/database/values";
-import { CREATED, DONE, aggregate, chartName, chartRows, defaultDashboard, formatMeasure, inCategory, measureOf, normalizeCharts, type DashChart } from "@/lib/dashboard";
+import { CREATED, DONE, aggregate, contrastRatio, normalizeHex, chartName, chartRows, defaultDashboard, formatMeasure, inCategory, measureOf, normalizeCharts, type DashChart } from "@/lib/dashboard";
 import { autoPlace, clampBox, compact, moveTo, resizeTo, type Box } from "@/lib/dashboardLayout";
 
 const schema: ColumnSchema[] = [
@@ -164,5 +164,20 @@ describe("layout", () => {
     const out = resizeTo(items, "a", 12, 6);
     expect(out.find((x) => x.id === "a")!.layout).toEqual({ x: 0, y: 0, w: 12, h: 6 });
     expect(noOverlap(out.map((x) => x.layout))).toBe(true);
+  });
+});
+
+describe("cores livres", () => {
+  it("normaliza hex", () => {
+    expect(normalizeHex("#3B80D9")).toBe("#3b80d9");
+    expect(normalizeHex("abc")).toBe("#aabbcc");
+    expect(normalizeHex(" 274566 ")).toBe("#274566");
+    expect(normalizeHex("#12345")).toBeNull();
+    expect(normalizeHex("azul")).toBeNull();
+  });
+  it("contraste WCAG", () => {
+    expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 0);
+    expect(contrastRatio("#ffffff", "#ffffff")).toBeCloseTo(1, 5);
+    expect(contrastRatio("#767676", "#ffffff")).toBeGreaterThan(4.5);
   });
 });

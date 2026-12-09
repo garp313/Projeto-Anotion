@@ -28,12 +28,38 @@ export type DashChart = {
   filterMode?: "and" | "or";
   sort?: "auto" | "value" | "label";
   limit?: number;
-  color?: number;
+  /** Índice da paleta (acompanha o tema) ou cor livre "#rrggbb". */
+  color?: ChartColor;
+  /** Cor de cada série (chave da série) ou, na rosca, de cada fatia (chave da categoria). */
+  colors?: Record<string, ChartColor>;
   labels?: boolean;
   /** Cartão de número: mostra "x% do total". */
   pct?: boolean;
   layout?: Box;
 };
+
+export type ChartColor = number | string;
+export const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Aceita "#abc", "abc", "#aabbcc" ou "aabbcc"; devolve "#aabbcc" em minúsculas ou null. */
+export function normalizeHex(v: string): string | null {
+  let h = v.trim().replace(/^#/, "").toLowerCase();
+  if (/^[0-9a-f]{3}$/.test(h)) h = h.split("").map((c) => c + c).join("");
+  return /^[0-9a-f]{6}$/.test(h) ? `#${h}` : null;
+}
+
+/** Contraste WCAG entre duas cores "#rrggbb" (1 a 21). */
+export function contrastRatio(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
 
 export const CREATED = "__created";
 export const DONE = "__done";
