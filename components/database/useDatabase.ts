@@ -483,6 +483,8 @@ export function useDatabase(databaseId: string) {
     canManageSources: team.isLoading ? false : canManageSources(sourcePolicyOf(page.data?.row_properties), team.data ?? { id: null, role: null, known: false }),
     isTeamManager: team.data?.role === "owner" || team.data?.role === "admin" || (team.data ? !team.data.known : false),
     teamMembers: team.data?.members ?? [],
+    /** Quem só visualiza não monta dashboard (o servidor também barra). */
+    canEdit: team.data?.role !== "viewer",
     automations: automationsOf(page.data),
     sla: slaOf(page.data),
     setSla: (next: Sla | null) => patchProp("__sla", next),

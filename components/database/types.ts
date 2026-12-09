@@ -1,3 +1,4 @@
+import type { DashChart } from "@/lib/dashboard";
 export type PropType =
   | "title" | "text" | "number" | "select" | "multi_select" | "status" | "date" | "person"
   | "files" | "checkbox" | "url" | "email" | "phone" | "formula" | "relation" | "rollup"
@@ -73,8 +74,11 @@ export type DatabaseViewConfig = {
   calcs?: Record<string, RollupFn>;
   cardSize?: "small" | "medium" | "large";
   hideEmpty?: boolean;
-  /** Visão Gráficos: quais gráficos mostrar. Sem valor, o app monta por status, por responsável e atrasadas. */
-  charts?: { id: string; kind: "group" | "overdue_weeks" | "created_weeks" | "status_time"; col?: string }[];
+  /**
+   * Visão Gráficos: os blocos do dashboard (lib/dashboard.ts). Sem valor, o app monta o padrão.
+   * Visões antigas guardam o formato {kind, col}, convertido ao abrir.
+   */
+  charts?: (DashChart | { id: string; kind: "group" | "overdue_weeks" | "created_weeks" | "status_time"; col?: string })[];
 };
 
 export type DatabaseRow = {

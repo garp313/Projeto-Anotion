@@ -18,15 +18,24 @@
   --n-border: rgba(55, 53, 47, 0.09);
   --n-callout: #f1f1ef;
   --n-accent: #2383e2;
-  /* Gráficos: duas cores da paleta validada (daltonismo e contraste) e o vermelho de alerta. */
+  /* Gráficos: seis cores da paleta validada (daltonismo e contraste), em ordem fixa, e o vermelho de alerta.
+     3, 4 e 5 ficam abaixo de 3:1 no claro: todo gráfico tem "Ver tabela" e rótulos de valor. */
   --viz-1: #2a78d6;
   --viz-2: #eb6834;
+  --viz-3: #00b894;
+  --viz-4: #f2a600;
+  --viz-5: #ee7fac;
+  --viz-6: #008a17;
   --viz-critical: #d03b3b;
 }
 :root[data-theme="dark"] {
     color-scheme: dark;
     --viz-1: #3987e5;
     --viz-2: #d95926;
+    --viz-3: #00a888;
+    --viz-4: #d28e05;
+    --viz-5: #e24d8b;
+    --viz-6: #0aac23;
     --n-bg: #191919;
     --n-bg-sidebar: #202020;
     --n-hover: rgba(255, 255, 255, 0.055);
