@@ -30,6 +30,7 @@ export function ChartEditor({ chart, db, onChange, onClose, onDuplicate, onRemov
   const set = (p: Partial<DashChart>) => onChange({ ...chart, ...p });
   const schema = db.schema;
   const ready = READY.includes(chart.type);
+  const bigNumber = chart.type === "number" || chart.type === "on_time";
   const hasX = ["bar", "column", "line", "donut", "table"].includes(chart.type);
   const dateX = isDateAxis(schema, chart.x);
   const measure = chart.measure ?? { fn: "count" as MeasureFn };
@@ -163,13 +164,18 @@ export function ChartEditor({ chart, db, onChange, onClose, onDuplicate, onRemov
           </Field>
         )}
 
-        {!ready && chart.type !== "table" && (
-          <Field title="Aparência">
-            {chart.type !== "donut" && !chart.series && chart.type !== "number" && (
+        {chart.type !== "table" && (
+          <Field title={bigNumber ? "Cor do indicador" : "Aparência"}>
+            {chart.type !== "donut" && !chart.series && (
               <div className="mb-2 flex gap-1.5" role="radiogroup" aria-label="Cor">
+                {bigNumber && (
+                  <button type="button" role="radio" aria-checked={chart.color === undefined} aria-label="Cor padrão" title="Cor padrão do texto"
+                    onClick={() => set({ color: undefined })}
+                    className={`flex h-6 w-6 items-center justify-center rounded-full border-2 bg-[var(--n-text)] ${chart.color === undefined ? "border-[var(--n-accent)]" : "border-transparent"}`} />
+                )}
                 {Array.from({ length: 6 }, (_, i) => (
-                  <button key={i} type="button" role="radio" aria-checked={(chart.color ?? 0) === i} aria-label={`Cor ${i + 1}`} onClick={() => set({ color: i })}
-                    className={`h-6 w-6 rounded-full border-2 ${(chart.color ?? 0) === i ? "border-[var(--n-text)]" : "border-transparent"}`} style={{ background: vizColor(i) }} />
+                  <button key={i} type="button" role="radio" aria-checked={(chart.color ?? (bigNumber ? -1 : 0)) === i} aria-label={`Cor ${i + 1}`} onClick={() => set({ color: i })}
+                    className={`h-6 w-6 rounded-full border-2 ${(chart.color ?? (bigNumber ? -1 : 0)) === i ? "border-[var(--n-text)]" : "border-transparent"}`} style={{ background: vizColor(i) }} />
                 ))}
               </div>
             )}

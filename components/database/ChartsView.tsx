@@ -52,17 +52,19 @@ function ChartBody({ chart, db, data, asTable, onTip, onPick, active }: {
   const rows = useMemo(() => (READY.includes(chart.type) ? data.rows : chartRows(data.rows, chart, db.ctx, data.today)), [chart, data.rows, db.ctx, data.today]);
   const agg = useMemo(() => (["bar", "column", "line", "donut", "table"].includes(chart.type) ? aggregate(rows, chart, db.ctx) : null), [chart, rows, db.ctx]);
   const fmt = (v: number) => formatMeasure(v, chart, schema);
+  const numColor = chart.color === undefined ? undefined : vizColor(chart.color);
+  const one = () => vizColor(chart.color ?? 0);
 
   if (chart.type === "on_time") {
     const r = onTime(data.rows, schema, data.history);
     if (!r) return missing("Precisa de coluna de status e de prazo.");
-    return <BigNumber value={r.total ? `${r.pct}%` : "—"} sub={r.total ? `${r.ok} de ${r.total} concluídas com prazo` : "nenhuma concluída com prazo ainda"} />;
+    return <BigNumber value={r.total ? `${r.pct}%` : "—"} sub={r.total ? `${r.ok} de ${r.total} concluídas com prazo` : "nenhuma concluída com prazo ainda"} color={numColor} />;
   }
   if (chart.type === "number") {
     const base = data.allRows.length;
     const v = measureOf(rows, chart, db.ctx);
     const sub = chart.pct && (chart.measure?.fn ?? "count") === "count" ? `${base ? Math.round((v / base) * 100) : 0}% do total` : undefined;
-    return <BigNumber value={fmt(v)} sub={sub} />;
+    return <BigNumber value={fmt(v)} sub={sub} color={numColor} />;
   }
   if (chart.type === "status_time") {
     if (!schema.some((c) => c.type === "status")) return missing("Este banco não tem coluna de status.");
@@ -70,7 +72,7 @@ function ChartBody({ chart, db, data, asTable, onTip, onPick, active }: {
     if (!times.length) return empty;
     if (asTable) return <DataTable head={["Status", "Tempo médio"]} rows={times.map((t) => [t.label, formatDuration(t.ms)])} />;
     return <BarsH categories={times.map((t) => ({ key: t.label, label: t.label }))} series={[{ key: "_", name: "Tempo médio", values: times.map((t) => t.ms) }]}
-      fmt={formatDuration} colorOf={() => vizColor(0)} onTip={onTip} />;
+      fmt={formatDuration} colorOf={one} onTip={onTip} />;
   }
   if (chart.type === "overdue_weeks") {
     if (!dueColumn(schema)) return missing("Este banco não tem coluna de prazo.");
@@ -78,7 +80,7 @@ function ChartBody({ chart, db, data, asTable, onTip, onPick, active }: {
     if (weeks.every((w) => !w.value)) return empty;
     if (asTable) return <DataTable head={["Semana", "Atrasadas"]} rows={weeks.map((w) => [w.label, w.value])} />;
     return <Columns categories={weeks.map((w) => ({ key: w.label, label: w.label }))} series={[{ key: "_", name: "Atrasadas", values: weeks.map((w) => w.value) }]}
-      fmt={(v) => String(v)} colorOf={() => vizColor(0)} onTip={onTip} labels />;
+      fmt={(v) => String(v)} colorOf={one} onTip={onTip} labels />;
   }
   if (!agg) return null;
   if (!chart.x || !agg.categories.length) return chart.x && !schema.some((c) => c.id === chart.x) && chart.x !== CREATED && chart.x !== "__done"

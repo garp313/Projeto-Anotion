@@ -308,10 +308,10 @@ export function Donut({ categories, series, fmt, colorOf, onTip, onPick, active 
 }
 
 /** Número em destaque. */
-export function BigNumber({ value, sub }: { value: string; sub?: string }) {
+export function BigNumber({ value, sub, color }: { value: string; sub?: string; color?: string }) {
   return (
     <div className="flex h-full flex-col justify-center">
-      <p className="truncate text-3xl font-semibold tabular-nums">{value}</p>
+      <p className="truncate text-3xl font-semibold tabular-nums" style={color ? { color } : undefined}>{value}</p>
       {sub && <p className="truncate text-xs text-[var(--n-text-faint)]">{sub}</p>}
     </div>
   );
