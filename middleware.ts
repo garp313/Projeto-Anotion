@@ -24,6 +24,8 @@ export async function middleware(req: NextRequest) {
   const isOAuthCallback = req.nextUrl.pathname.startsWith("/auth/callback");
   // Cron e webhooks não têm sessão: cada rota valida o próprio segredo.
   if (/^\/api\/(cron|google\/webhook)\//.test(req.nextUrl.pathname)) return res;
+  // Conector MCP: o Claude chama sem cookie. Cada rota valida o próprio token (o RLS segue valendo).
+  if (/^\/(api\/mcp$|api\/oauth\/(token|register)$|\.well-known\/oauth-)/.test(req.nextUrl.pathname)) return res;
   if (!session && req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   if (!session && !isAuthRoute && !isOAuthCallback) {
     // Link de e-mail sem sessão: depois do login a pessoa cai na tarefa, não na página inicial.
