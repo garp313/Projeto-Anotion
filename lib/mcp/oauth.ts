@@ -4,6 +4,11 @@ import { createHash, timingSafeEqual } from "crypto";
 import { decrypt, encrypt, key } from "@/lib/google/tokens";
 
 export const SCOPE = "leitura";
+export const WRITE_SCOPE = "escrita";
+export const SCOPES = [SCOPE, WRITE_SCOPE];
+/** Escopo concedido: leitura sempre; escrita só se a pessoa marcou na tela de permissão. */
+export const scopeOf = (write: boolean) => (write ? `${SCOPE} ${WRITE_SCOPE}` : SCOPE);
+export const canWrite = (scope: unknown) => typeof scope === "string" && scope.split(" ").includes(WRITE_SCOPE);
 export const CODE_TTL = 5 * 60;
 /** O refresh do conector vale 90 dias; depois disso o Claude pede o login de novo. */
 export const REFRESH_TTL = 90 * 24 * 3600;

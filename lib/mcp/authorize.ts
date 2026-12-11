@@ -1,8 +1,10 @@
 // Validação do pedido de login do conector, usada pela tela de permissão e pela rota que gera o código.
-import { SCOPE, clientLabel, clientOf, redirectAllowed, validChallenge, type Client } from "./oauth";
+import { SCOPES, clientLabel, clientOf, redirectAllowed, validChallenge, type Client } from "./oauth";
 
 export type AuthRequest = {
   client_id: string; client: Client; redirect_uri: string; state?: string; code_challenge: string;
+  /** O cliente pediu escrita: a caixa já vem marcada (a pessoa ainda decide). */
+  wantsWrite: boolean;
 };
 
 export type Checked =
@@ -31,11 +33,11 @@ export function checkRequest(q: Record<string, string | string[] | undefined>, i
   const challenge = one("code_challenge");
   if (!validChallenge(challenge, one("code_challenge_method"))) return bad("invalid_request", "PKCE S256 é obrigatório");
   const scope = one("scope");
-  if (scope && !scope.split(" ").every((s) => s === SCOPE || s === "")) return bad("invalid_scope", `só existe o escopo ${SCOPE}`);
+  if (scope && !scope.split(" ").every((s) => SCOPES.includes(s) || s === "")) return bad("invalid_scope", `escopos: ${SCOPES.join(", ")}`);
   if (state && state.length > 1000) return bad("invalid_request", "state grande demais");
   return {
     ok: true,
-    req: { client_id: one("client_id")!, client, redirect_uri: redirect, state, code_challenge: challenge },
+    req: { client_id: one("client_id")!, client, redirect_uri: redirect, state, code_challenge: challenge, wantsWrite: Boolean(scope?.split(" ").includes("escrita")) },
     label: clientLabel(client, redirect),
   };
 }

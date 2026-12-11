@@ -1,5 +1,5 @@
 // Descoberta do OAuth pelo Claude: quem protege o /api/mcp e onde ficam login, token e registro.
-import { SCOPE } from "./oauth";
+import { SCOPES } from "./oauth";
 
 export const originOf = (req: Request) => new URL(req.url).origin;
 export const resourceUrl = (origin: string) => `${origin}/api/mcp`;
@@ -16,7 +16,7 @@ export function protectedResource(origin: string) {
   return {
     resource: resourceUrl(origin),
     authorization_servers: [origin],
-    scopes_supported: [SCOPE],
+    scopes_supported: SCOPES,
     bearer_methods_supported: ["header"],
     resource_name: "Anotion",
   };
@@ -32,7 +32,7 @@ export function authorizationServer(origin: string) {
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: [SCOPE],
+    scopes_supported: SCOPES,
     authorization_response_iss_parameter_supported: true,
   };
 }
